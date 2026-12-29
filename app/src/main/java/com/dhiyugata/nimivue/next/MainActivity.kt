@@ -1,0 +1,172 @@
+package com.dhiyugata.nimivue.next
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dhiyugata.nimivue.next.extensions.Assessment
+import com.dhiyugata.nimivue.next.ui.Inspection
+import com.dhiyugata.nimivue.next.ui.NextViewModel
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF8ED9C5),
+                onPrimary = Color(0xFF07382E),
+                background = Color(0xFF101522),
+                surface = Color(0xFF171E2E),
+                surfaceVariant = Color(0xFF242D3D),
+                secondary = Color(0xFFA5BDFF),
+            )) {
+                NextApp()
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextApp(model: NextViewModel = viewModel()) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val entries by model.library.collectAsStateWithLifecycle()
+    val error by model.libraryError.collectAsStateWithLifecycle()
+    val inspection by model.inspection.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(model::inspect)
+    }
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                val labels = listOf("Library", "Extensions", "Settings")
+                labels.forEachIndexed { index, label ->
+                    NavigationBarItem(
+                        selected = tab == index,
+                        onClick = { tab = index },
+                        icon = { Text(listOf("▤", "◇", "⚙")[index]) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(18.dp))
+            Text("NimiVue Next", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(24.dp))
+            when (tab) {
+                0 -> {
+                    var title by rememberSaveable { mutableStateOf("") }
+                    var search by rememberSaveable { mutableStateOf("") }
+                    Text("Your library", style = MaterialTheme.typography.titleLarge)
+                    Text("${entries.count { it.watched }} watched · ${entries.size} saved")
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = title, onValueChange = { title = it.take(200) },
+                        label = { Text("Add a title") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            if (title.isNotBlank()) { model.add(title); title = "" }
+                        }),
+                    )
+                    Button(enabled = title.isNotBlank(), onClick = {
+                        model.add(title); title = ""
+                    }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Add to library") }
+                    OutlinedTextField(search, { search = it }, label = { Text("Search library") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Spacer(Modifier.height(12.dp))
+                    val visible = entries.filter { it.title.contains(search.trim(), ignoreCase = true) }
+                    if (visible.isEmpty()) Text(if (entries.isEmpty()) "Your library is empty." else "No matching titles.")
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                        items(visible, key = { it.id }) { item ->
+                            var confirm by remember { mutableStateOf(false) }
+                            ElevatedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(if (item.watched) "Watched" else "Plan to watch")
+                                    Row {
+                                        TextButton(onClick = { model.toggle(item) }) { Text(if (item.watched) "Mark unwatched" else "Mark watched") }
+                                        TextButton(onClick = { confirm = true }) { Text("Remove") }
+                                    }
+                                }
+                            }
+                            if (confirm) AlertDialog(
+                                onDismissRequest = { confirm = false },
+                                title = { Text("Remove title?") },
+                                text = { Text(item.title) },
+                                confirmButton = { TextButton(onClick = { model.remove(item); confirm = false }) { Text("Remove") } },
+                                dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                            )
+                        }
+                    }
+                }
+                1 -> {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Text("Extension review", style = MaterialTheme.typography.titleLarge)
+                            Text("Select a local extension APK to inspect its metadata. This build never installs or executes it.")
+                            Button(
+                                onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+                                enabled = inspection !is Inspection.Loading,
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            ) { Text("Choose APK") }
+                        }
+                        item {
+                            when (val state = inspection) {
+                                Inspection.Idle -> Text("No file selected")
+                                Inspection.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                                is Inspection.Error -> Text(state.message, color = MaterialTheme.colorScheme.error)
+                                is Inspection.Done -> {
+                                    val r = state.result
+                                    val status = when (r.assessment) {
+                                        Assessment.METADATA_MATCH -> "Reference metadata matches"
+                                        Assessment.NOT_EXTENSION -> "Extension feature is missing"
+                                        Assessment.INCOMPLETE -> "Source class metadata is missing"
+                                        Assessment.UNKNOWN_VERSION -> "Unrecognized API version"
+                                    }
+                                    ElevatedCard(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(status, style = MaterialTheme.typography.titleMedium)
+                                            Text("Package: ${r.packageName}")
+                                            Text("Version: ${r.version}")
+                                            Text("API hint: ${r.apiVersion ?: "Unknown"}")
+                                            Text("SHA-256: ${r.sha256}")
+                                            Text("Not verified or trusted. Execution disabled.")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    Text("Settings", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Development build 0.1.0-alpha01")
+                    Text("Local library · No network access · No package installation")
+                    Spacer(Modifier.height(12.dp))
+                    Text("Playback, account sync and verified extension loading are not yet available.")
+                }
+            }
+        }
+    }
+}
