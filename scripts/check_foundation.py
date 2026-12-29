@@ -11,7 +11,7 @@ for path in (app / "res").rglob("*.xml"):
     ET.parse(path)
 sources = list((app / "java").rglob("*.kt")) + list((root / "source-api" / "src" / "main").rglob("*.kt"))
 sources += list((root / "source-compat" / "src" / "main").rglob("*.kt"))
-assert len(sources) == 35
+assert len(sources) == 38
 for path in sources:
     source = path.read_text()
     for forbidden in ["DexClassLoader", "PathClassLoader", "Class.forName(", "REQUEST_INSTALL_PACKAGES", "QUERY_ALL_PACKAGES"]:

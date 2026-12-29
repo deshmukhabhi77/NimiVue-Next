@@ -271,7 +271,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha07")
+                    Text("Development build 0.1.0-alpha08")
                     Text("Local library · HTTPS repository metadata · No package installation")
                     Spacer(Modifier.height(12.dp))
                     Text("Local playback, local catalogs and authorized HTTPS metadata browsing. Network video streaming, account sync and external extension execution are not yet available.")
