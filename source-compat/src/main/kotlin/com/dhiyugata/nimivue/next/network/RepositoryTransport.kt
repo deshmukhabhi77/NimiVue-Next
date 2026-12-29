@@ -56,8 +56,9 @@ fun interface MetadataTransport {
     suspend fun fetch(url: HttpUrl): ByteArray
 }
 
-class RepositoryTransport : MetadataTransport {
-    private val client = OkHttpClient.Builder()
+/** Shared direct HTTPS client policy, confined to the first-party network module. */
+internal object PublicHttpsClient {
+    fun builder(): OkHttpClient.Builder = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
         .proxy(Proxy.NO_PROXY)
@@ -77,7 +78,11 @@ class RepositoryTransport : MetadataTransport {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)
-        .build()
+
+}
+
+class RepositoryTransport : MetadataTransport {
+    private val client = PublicHttpsClient.builder().build()
 
     override suspend fun fetch(url: HttpUrl): ByteArray {
         RepositoryUrlPolicy.parse(url.toString())

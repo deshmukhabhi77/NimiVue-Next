@@ -16,11 +16,20 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import com.dhiyugata.nimivue.next.network.CatalogVideoTarget
+import com.dhiyugata.nimivue.next.network.ScopedMediaNetwork
 import androidx.media3.ui.PlayerView
 
 /**
- * Foreground-only local player. All player state belongs to the activity's main thread.
- * It deliberately does not enable background playback, PiP, wake locks or network streaming.
+ * Foreground-only local and explicitly authorized direct MP4 player. All player state belongs to the activity's main thread.
+ * It deliberately does not enable background playback, PiP, wake locks or unrestricted streaming.
  */
 @OptIn(UnstableApi::class)
 class LocalPlayerActivity : ComponentActivity() {
@@ -29,10 +38,21 @@ class LocalPlayerActivity : ComponentActivity() {
     private lateinit var message: TextView
     private var checkpoint = PlaybackCheckpoint()
     private var localUri: Uri? = null
+    private var remoteTarget: CatalogVideoTarget? = null
+    private var mediaNetwork: ScopedMediaNetwork? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         localUri = intent.data?.takeIf { it.scheme == "content" }
+        if (localUri == null && intent.data == null) {
+            remoteTarget = runCatching {
+                CatalogVideoTarget.create(
+                    requireNotNull(intent.getStringExtra(KEY_BASE)),
+                    requireNotNull(intent.getStringExtra(KEY_TITLE)),
+                    requireNotNull(intent.getStringExtra(KEY_EPISODE)),
+                )
+            }.getOrNull()
+        }
         checkpoint = checkpoint.captured(savedInstanceState?.getLong(KEY_POSITION) ?: 0L)
         playerView = PlayerView(this).apply {
             useController = true
@@ -76,23 +96,47 @@ class LocalPlayerActivity : ComponentActivity() {
 
     private fun initializePlayer() {
         if (player != null) return
-        val uri = localUri ?: run {
+        val uri = localUri
+        val target = remoteTarget
+        if (uri == null && target == null) {
             message.visibility = View.VISIBLE
             return
         }
         message.visibility = View.GONE
         try {
-            val engine = ExoPlayer.Builder(this).build()
+            val engine = ExoPlayer.Builder(this)
+                .setLoadControl(DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(5000, 15000, 1000, 2000).build())
+                .build()
             player = engine
             engine.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    message.visibility = View.VISIBLE
+                    // Defer release until the listener callback has returned.
+                    playerView.post {
+                        if (player === engine) {
+                            releasePlayer()
+                            message.visibility = View.VISIBLE
+                        }
+                    }
                 }
             })
             playerView.player = engine
-            engine.setMediaItem(MediaItem.fromUri(uri), checkpoint.positionMs)
             engine.playWhenReady = checkpoint.resumeAutomatically
-            engine.prepare()
+            if (target != null) {
+                val network = ScopedMediaNetwork(target).also { mediaNetwork = it }
+                val dataSource = OkHttpDataSource.Factory(network.calls)
+                val extractors = ExtractorsFactory { arrayOf(Mp4Extractor(), FragmentedMp4Extractor()) }
+                val media = ProgressiveMediaSource.Factory(dataSource, extractors)
+                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
+                    .createMediaSource(MediaItem.fromUri(target.url.toString()))
+                engine.setMediaSource(media, checkpoint.positionMs)
+                // Keep the remote player idle until the user presses Play. On resume,
+                // this avoids restarting network I/O or decoders automatically.
+                playerView.showController()
+            } else {
+                engine.setMediaItem(MediaItem.fromUri(requireNotNull(uri)), checkpoint.positionMs)
+                engine.prepare()
+            }
         } catch (_: Exception) {
             releasePlayer()
             message.visibility = View.VISIBLE
@@ -100,8 +144,11 @@ class LocalPlayerActivity : ComponentActivity() {
     }
 
     private fun releasePlayer() {
-        val engine = player ?: return
+        val engine = player
         player = null
+        mediaNetwork?.close()
+        mediaNetwork = null
+        if (engine == null) return
         checkpoint = checkpoint.captured(engine.currentPosition)
         try {
             engine.pause()
@@ -135,6 +182,15 @@ class LocalPlayerActivity : ComponentActivity() {
 
     companion object {
         private const val KEY_POSITION = "local_playback_position"
+        private const val KEY_BASE = "catalog_base"
+        private const val KEY_TITLE = "catalog_title_id"
+        private const val KEY_EPISODE = "catalog_episode_id"
+
+        fun remoteIntent(context: Context, target: CatalogVideoTarget): Intent =
+            Intent(context, LocalPlayerActivity::class.java)
+                .putExtra(KEY_BASE, target.baseUrl)
+                .putExtra(KEY_TITLE, target.titleId)
+                .putExtra(KEY_EPISODE, target.episodeId)
         fun intent(context: Context, uri: Uri): Intent =
             Intent(context, LocalPlayerActivity::class.java).setData(uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

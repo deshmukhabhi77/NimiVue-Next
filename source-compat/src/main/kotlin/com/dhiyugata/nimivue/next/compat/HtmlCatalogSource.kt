@@ -6,6 +6,8 @@ import com.dhiyugata.nimivue.next.network.SourceUrlPolicy
 import eu.kanade.tachiyomi.animesource.model.*
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
 import okhttp3.HttpUrl
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.nio.ByteBuffer
@@ -67,5 +69,9 @@ class HtmlCatalogSource internal constructor(base: String, transport: SourceTran
         episode_number = if (element.hasAttr("data-number")) {
             requireNotNull(element.attr("data-number").toFloatOrNull()).also { require(it.isFinite()) }
         } else -1f
+        if (element.hasAttr("data-video")) {
+            require(element.attr("data-video") == "mp4") { "Unsupported video hint" }
+            memo = JsonObject(mapOf("nimiDirectMp4" to JsonPrimitive(true)))
+        }
     }
 }

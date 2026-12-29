@@ -31,6 +31,7 @@ import com.dhiyugata.nimivue.next.ui.CatalogState
 import com.dhiyugata.nimivue.next.ui.RepositoryReview
 import com.dhiyugata.nimivue.next.ui.NextViewModel
 import com.dhiyugata.nimivue.next.compat.CatalogFormat
+import com.dhiyugata.nimivue.next.network.CatalogVideoTarget
 import com.dhiyugata.nimivue.next.ui.RemoteCatalogState
 import com.dhiyugata.nimivue.next.ui.RemoteDetailsState
 
@@ -218,12 +219,12 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                             label = { Text("HTTPS catalog") })
                     }
                     if (useRemote) {
-                        RemoteCatalogPanel(model, Modifier.weight(1f))
+                        RemoteCatalogPanel(model, Modifier.weight(1f), onChooseLocal = { videoPicker.launch(arrayOf("video/*")) })
                     } else {
                         var query by rememberSaveable { mutableStateOf("") }
                         var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
                         Text("Browse local catalog", style = MaterialTheme.typography.titleLarge)
-                        Text("Import metadata from a catalog you own. Internet playback sources are not enabled.")
+                        Text("Import metadata from a catalog you own. Choose a local video for any episode.")
                         Button(onClick = { catalogPicker.launch(arrayOf("application/json", "text/plain")) },
                             enabled = catalogState !is CatalogState.Loading,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -258,7 +259,10 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                                 if (expandedId == anime.url) {
                                                     val episodes = remember(state, anime.url) { state.catalog.episodes(anime.url) }
                                                     Text("${episodes.size} episodes")
-                                                    episodes.take(50).forEach { Text(it.name) }
+                                                    episodes.take(50).forEach { episode ->
+                                                        Text(episode.name)
+                                                        TextButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Choose local video") }
+                                                    }
                                                     if (episodes.size > 50) Text("First 50 shown")
                                                 }
                                             }
@@ -272,10 +276,10 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha09")
+                    Text("Development build 0.1.0-alpha10")
                     Text("Local library · HTTPS repository metadata · No package installation")
                     Spacer(Modifier.height(12.dp))
-                    Text("Local playback, local catalogs and authorized HTTPS metadata browsing. Network video streaming, account sync and external extension execution are not yet available.")
+                    Text("Local playback, authorized direct HTTPS MP4 playback and catalog browsing. External extension execution, HLS/DASH and account sync are not enabled.")
                 }
             }
         }
@@ -342,10 +346,24 @@ private fun RepositoryPanel(model: NextViewModel) {
 }
 
 @Composable
-private fun RemoteCatalogPanel(model: NextViewModel, modifier: Modifier = Modifier) {
+private fun RemoteCatalogPanel(model: NextViewModel, modifier: Modifier = Modifier, onChooseLocal: () -> Unit) {
     val state by model.remote.collectAsStateWithLifecycle()
     val detail by model.remoteDetails.collectAsStateWithLifecycle()
     val saved by model.savedCatalog.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingVideo by remember { mutableStateOf<CatalogVideoTarget?>(null) }
+    pendingVideo?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingVideo = null },
+            title = { Text("Open catalog video?") },
+            text = { Text("Play only media you own or are authorized to access. This uses mobile data or Wi-Fi and opens the catalog’s direct MP4 endpoint: ${target.url}") },
+            confirmButton = { TextButton(onClick = {
+                pendingVideo = null
+                context.startActivity(LocalPlayerActivity.remoteIntent(context, target))
+            }) { Text("Open player") } },
+            dismissButton = { TextButton(onClick = { pendingVideo = null }) { Text("Cancel") } },
+        )
+    }
     var base by rememberSaveable { mutableStateOf(saved?.baseUrl ?: "") }
     var formatName by rememberSaveable { mutableStateOf(saved?.format?.name ?: CatalogFormat.JSON.name) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -412,7 +430,16 @@ private fun RemoteCatalogPanel(model: NextViewModel, modifier: Modifier = Modifi
                                 is RemoteDetailsState.Ready -> if (info.id == anime.url) {
                                     info.result.anime.description?.let { Text(it) }
                                     Text("${info.result.episodes.size} episodes")
-                                    info.result.episodes.take(50).forEach { Text(it.name) }
+                                    info.result.episodes.take(50).forEach { episode ->
+                                        Text(episode.name)
+                                        val video = CatalogVideoTarget.advertised(current.profile, info.result.anime, episode)
+                                        Row {
+                                            if (video != null) {
+                                                TextButton(onClick = { pendingVideo = video }) { Text("Play MP4") }
+                                            }
+                                            TextButton(onClick = onChooseLocal) { Text("Choose local video") }
+                                        }
+                                    }
                                     if (info.result.episodes.size > 50) Text("First 50 shown")
                                 } else Unit
                             }

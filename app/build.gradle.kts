@@ -12,8 +12,8 @@ android {
         applicationId = "com.dhiyugata.nimivue.next.dev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.1.0-alpha09"
+        versionCode = 10
+        versionName = "0.1.0-alpha10"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -39,6 +39,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("androidx.media3:media3-exoplayer:1.6.1")
     implementation("androidx.media3:media3-ui:1.6.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.6.1")
     testImplementation("junit:junit:4.13.2")
 }
 

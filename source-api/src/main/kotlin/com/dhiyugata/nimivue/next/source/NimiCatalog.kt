@@ -11,7 +11,7 @@ interface NimiCatalog {
     fun episodes(animeId: String): List<SEpisode>
 }
 
-/** Local catalog format v1: metadata only, no execution, network, or playback URLs. */
+/** Local catalog format v1: metadata only, no execution, network, or playback URLs. Optional MP4 availability is a boolean hint. */
 class LocalCatalog private constructor(private val entries: List<Entry>) : NimiCatalog {
     private class Entry(val anime: SAnime, val episodes: List<SEpisode>)
 
@@ -58,6 +58,9 @@ class LocalCatalog private constructor(private val entries: List<Entry>) : NimiC
                         require(name.isNotEmpty() && name.length <= 200) { "Invalid episode name" }
                         episode_number = episode["number"]?.jsonPrimitive?.floatOrNull ?: -1f
                         require(episode_number.isFinite()) { "Invalid episode number" }
+                        // This is availability metadata, never an executable URL.
+                        val mp4 = episode["mp4"]?.jsonPrimitive?.let { requireNotNull(it.booleanOrNull) } ?: false
+                        if (mp4) memo = JsonObject(mapOf("nimiDirectMp4" to JsonPrimitive(true)))
                     }
                 }
                 Entry(anime, episodeModels)
