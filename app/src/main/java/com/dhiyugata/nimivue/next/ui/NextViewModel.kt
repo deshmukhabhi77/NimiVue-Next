@@ -8,7 +8,11 @@ import com.dhiyugata.nimivue.next.data.LibraryDatabase
 import com.dhiyugata.nimivue.next.data.LibraryItem
 import com.dhiyugata.nimivue.next.extensions.ArchiveInspector
 import com.dhiyugata.nimivue.next.extensions.ArchiveReport
+import com.dhiyugata.nimivue.next.source.LocalCatalog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +27,40 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
     val inspection = _inspection.asStateFlow()
     private val _libraryError = MutableStateFlow<String?>(null)
     val libraryError = _libraryError.asStateFlow()
+
+    private val _catalog = MutableStateFlow<CatalogState>(CatalogState.Empty)
+    val catalog = _catalog.asStateFlow()
+
+    fun importCatalog(uri: Uri) {
+        if (_catalog.value is CatalogState.Loading) return
+        _catalog.value = CatalogState.Loading
+        viewModelScope.launch {
+            try {
+                val parsed = withContext(Dispatchers.IO) {
+                    require(uri.scheme == "content")
+                    val resolver = getApplication<Application>().contentResolver
+                    val input = requireNotNull(resolver.openInputStream(uri))
+                    val bytes = input.use { stream ->
+                        val buffer = ByteArray(8192)
+                        val output = ByteArrayOutputStream()
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            require(output.size() + count <= 256 * 1024)
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                    LocalCatalog.parse(bytes.toString(Charsets.UTF_8))
+                }
+                _catalog.value = CatalogState.Ready(parsed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _catalog.value = CatalogState.Error("Invalid catalog. Choose a version 1 JSON document under 256 KiB.")
+            }
+        }
+    }
 
     fun add(title: String) {
         val clean = title.trim()
@@ -53,4 +91,11 @@ sealed interface Inspection {
     data object Loading : Inspection
     data class Done(val result: ArchiveReport) : Inspection
     data class Error(val message: String) : Inspection
+}
+
+sealed interface CatalogState {
+    data object Empty : CatalogState
+    data object Loading : CatalogState
+    data class Ready(val catalog: LocalCatalog) : CatalogState
+    data class Error(val message: String) : CatalogState
 }

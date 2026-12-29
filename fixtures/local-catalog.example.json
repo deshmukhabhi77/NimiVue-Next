@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "titles": [
+    {
+      "id": "own-demo",
+      "title": "My local demo",
+      "description": "Example catalog metadata for a video you own.",
+      "episodes": [
+        {"id": "intro", "name": "Introduction", "number": 1},
+        {"id": "part2", "name": "Part two", "number": 2}
+      ]
+    }
+  ]
+}

@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dhiyugata.nimivue.next.extensions.Assessment
 import com.dhiyugata.nimivue.next.playback.LocalPlayerActivity
 import com.dhiyugata.nimivue.next.ui.Inspection
+import com.dhiyugata.nimivue.next.ui.CatalogState
 import com.dhiyugata.nimivue.next.ui.NextViewModel
 
 class MainActivity : ComponentActivity() {
@@ -54,6 +55,10 @@ private fun NextApp(model: NextViewModel = viewModel()) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(model::inspect)
     }
+    val catalogState by model.catalog.collectAsStateWithLifecycle()
+    val catalogPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(model::importCatalog)
+    }
     val context = LocalContext.current
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri?.scheme == "content") {
@@ -63,12 +68,12 @@ private fun NextApp(model: NextViewModel = viewModel()) {
     Scaffold(
         bottomBar = {
             NavigationBar {
-                val labels = listOf("Library", "Extensions", "Player", "Settings")
+                val labels = listOf("Library", "Extensions", "Player", "Browse", "Settings")
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = tab == index,
                         onClick = { tab = index },
-                        icon = { Text(listOf("▤", "◇", "▶", "⚙")[index]) },
+                        icon = { Text(listOf("▤", "◇", "▶", "⌕", "⚙")[index]) },
                         label = { Text(label) },
                     )
                 }
@@ -178,13 +183,62 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     ) { Text("Choose local video") }
                 }
+                3 -> {
+                    var query by rememberSaveable { mutableStateOf("") }
+                    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
+                    Text("Browse local catalog", style = MaterialTheme.typography.titleLarge)
+                    Text("Import metadata from a catalog you own. Internet sources are not enabled.")
+                    Button(onClick = { catalogPicker.launch(arrayOf("application/json", "text/plain")) },
+                        enabled = catalogState !is CatalogState.Loading,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Text("Import JSON catalog")
+                    }
+                    when (val state = catalogState) {
+                        CatalogState.Empty -> Text("No catalog imported")
+                        CatalogState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        is CatalogState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error)
+                        is CatalogState.Ready -> {
+                            OutlinedTextField(query, { query = it.take(200) },
+                                label = { Text("Search titles") }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth())
+                            val titles = remember(state, query) { state.catalog.search(query).animes }
+                            Text("${titles.size} titles")
+                            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(titles, key = { it.url }) { anime ->
+                                    ElevatedCard(Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text(anime.title, style = MaterialTheme.typography.titleMedium)
+                                            anime.description?.let { Text(it) }
+                                            Row {
+                                                TextButton(onClick = { expandedId = if (expandedId == anime.url) null else anime.url }) {
+                                                    Text(if (expandedId == anime.url) "Hide episodes" else "Episodes")
+                                                }
+                                                TextButton(onClick = { model.add(anime.title) }) { Text("Add to library") }
+                                            }
+                                            if (expandedId == anime.url) {
+                                                val episodes = remember(state, anime.url) { state.catalog.episodes(anime.url) }
+                                                Text("${episodes.size} episodes")
+                                                episodes.take(50).forEach { Text(it.name) }
+                                                if (episodes.size > 50) Text("First 50 shown")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha02")
+                    Text("Development build 0.1.0-alpha03")
                     Text("Local library · No network access · No package installation")
                     Spacer(Modifier.height(12.dp))
-                    Text("Local playback is available in source. Network streaming, account sync and verified extension loading are not yet available.")
+                    Text("Local playback and JSON catalog browsing. Network streaming, account sync and verified extension loading are not yet available.")
                 }
             }
         }

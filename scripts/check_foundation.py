@@ -8,8 +8,8 @@ assert all(p.get("{http://schemas.android.com/tools}node") == "remove"
            for p in manifest.findall("uses-permission")), "Local-only build must not request permissions"
 for path in (app / "res").rglob("*.xml"):
     ET.parse(path)
-sources = list((app / "java").rglob("*.kt"))
-assert len(sources) == 7
+sources = list((app / "java").rglob("*.kt")) + list((root / "source-api" / "src" / "main").rglob("*.kt"))
+assert len(sources) == 17
 for path in sources:
     source = path.read_text()
     for forbidden in ["DexClassLoader", "PathClassLoader", "Class.forName(", "REQUEST_INSTALL_PACKAGES", "QUERY_ALL_PACKAGES"]:
