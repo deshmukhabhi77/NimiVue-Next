@@ -11,7 +11,9 @@ import com.dhiyugata.nimivue.next.extensions.ArchiveReport
 import com.dhiyugata.nimivue.next.source.LocalCatalog
 import com.dhiyugata.nimivue.next.compat.LocalCatalogueSource
 import com.dhiyugata.nimivue.next.compat.BuiltInSourceHost
-import com.dhiyugata.nimivue.next.compat.HttpCatalogSource
+import com.dhiyugata.nimivue.next.compat.CatalogFormat
+import com.dhiyugata.nimivue.next.compat.CatalogProfile
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
@@ -50,9 +52,32 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
     private var remoteJob: Job? = null
     private var detailsJob: Job? = null
 
-    fun searchRemote(base: String, query: String) {
+    private val catalogPrefs = app.getSharedPreferences("first_party_catalog_profile", 0)
+    private val _savedCatalog = MutableStateFlow(readCatalogProfile())
+    val savedCatalog = _savedCatalog.asStateFlow()
+
+    private fun readCatalogProfile(): CatalogProfile? = runCatching {
+        val base = catalogPrefs.getString("base", null) ?: return null
+        val format = CatalogFormat.valueOf(catalogPrefs.getString("format", "") ?: "")
+        CatalogProfile.create(base, format)
+    }.getOrNull()
+
+    fun saveRemoteCatalog() {
+        val current = _remote.value as? RemoteCatalogState.Ready ?: return
+        val profile = current.profile
+        catalogPrefs.edit().putString("base", profile.baseUrl).putString("format", profile.format.name).apply()
+        _savedCatalog.value = profile
+    }
+
+    fun forgetRemoteCatalog() {
+        catalogPrefs.edit().remove("base").remove("format").apply()
+        _savedCatalog.value = null
+    }
+
+    fun searchRemote(base: String, query: String, format: CatalogFormat) {
         try {
-            loadRemote(BuiltInSourceHost.remote(base.trim()), query.trim(), 1)
+            val profile = CatalogProfile.create(base, format)
+            loadRemote(BuiltInSourceHost.remote(profile), profile, query.trim(), 1)
         } catch (_: IllegalArgumentException) {
             stopRemote()
             _remote.value = RemoteCatalogState.Error("Use a public HTTPS catalog directory ending in /.")
@@ -63,17 +88,17 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
         val current = _remote.value as? RemoteCatalogState.Ready ?: return
         if (delta !in listOf(-1, 1) || (delta == 1 && !current.result.hasNextPage)) return
         val next = current.page + delta
-        if (next in 1..100) loadRemote(current.source, current.query, next)
+        if (next in 1..100) loadRemote(current.source, current.profile, current.query, next)
     }
 
-    private fun loadRemote(source: HttpCatalogSource, query: String, page: Int) {
+    private fun loadRemote(source: AnimeHttpSource, profile: CatalogProfile, query: String, page: Int) {
         stopRemote()
         _remote.value = RemoteCatalogState.Loading
         remoteJob = viewModelScope.launch {
             try {
                 val result = if (query.isBlank()) source.getPopularAnime(page)
                 else source.getSearchAnime(page, query, AnimeFilterList())
-                _remote.value = RemoteCatalogState.Ready(source, query, page, result)
+                _remote.value = RemoteCatalogState.Ready(source, profile, query, page, result)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 _remote.value = RemoteCatalogState.Error("Catalog request failed. Check the URL, format and connection.")
@@ -233,7 +258,7 @@ sealed interface RepositoryReview {
 sealed interface RemoteCatalogState {
     data object Empty : RemoteCatalogState
     data object Loading : RemoteCatalogState
-    data class Ready(val source: HttpCatalogSource, val query: String, val page: Int,
+    data class Ready(val source: AnimeHttpSource, val profile: CatalogProfile, val query: String, val page: Int,
         val result: AnimesPage) : RemoteCatalogState
     data class Error(val message: String) : RemoteCatalogState
 }

@@ -2,6 +2,7 @@ package com.dhiyugata.nimivue.next.compat
 
 import com.dhiyugata.nimivue.next.source.LocalCatalog
 import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 
 /** Registry for compiled first-party sources only; never accepts APK paths or class names. */
 class BuiltInSourceHost private constructor(sources: List<AnimeSource>) {
@@ -18,6 +19,15 @@ class BuiltInSourceHost private constructor(sources: List<AnimeSource>) {
             val source = HttpCatalogSource(base)
             val host = BuiltInSourceHost(listOf(source))
             return checkNotNull(host.source(source.id) as? HttpCatalogSource)
+        }
+
+        fun remote(profile: CatalogProfile): AnimeHttpSource {
+            val source = when (profile.format) {
+                CatalogFormat.JSON -> HttpCatalogSource(profile.baseUrl)
+                CatalogFormat.HTML -> HtmlCatalogSource(profile.baseUrl)
+            }
+            val host = BuiltInSourceHost(listOf(source))
+            return checkNotNull(host.source(source.id) as? AnimeHttpSource)
         }
 
         fun local(catalog: LocalCatalog): LocalCatalogueSource {

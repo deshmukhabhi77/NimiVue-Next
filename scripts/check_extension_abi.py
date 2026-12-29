@@ -42,7 +42,10 @@ public abstract class AnimeHttpSource {
 """,
     "eu/kanade/tachiyomi/network/NetworkHelper.java": """
 package eu.kanade.tachiyomi.network;
-public class NetworkHelper {}
+public class NetworkHelper {
+    public String getBaseUrl() { throw new UnsupportedOperationException(); }
+    public okhttp3.OkHttpClient getClient() { throw new UnsupportedOperationException(); }
+}
 """,
     "eu/kanade/tachiyomi/network/RequestsKt.java": """
 package eu.kanade.tachiyomi.network;
@@ -50,6 +53,20 @@ public class RequestsKt {
     public static okhttp3.Request POST(String url, okhttp3.Headers headers,
          okhttp3.RequestBody body, okhttp3.CacheControl cache) { throw new UnsupportedOperationException(); }
 }
+""",
+    "eu/kanade/tachiyomi/animesource/ConfigurableAnimeSource.java": """
+package eu.kanade.tachiyomi.animesource;
+public interface ConfigurableAnimeSource extends AnimeSource {}
+""",
+    "eu/kanade/tachiyomi/animesource/ConfigurableAnimeSourceKt.java": """
+package eu.kanade.tachiyomi.animesource;
+public class ConfigurableAnimeSourceKt {
+    public static String preferenceKey(ConfigurableAnimeSource source) { throw new UnsupportedOperationException(); }
+}
+""",
+    "eu/kanade/tachiyomi/animesource/online/ParsedAnimeHttpSource.java": """
+package eu.kanade.tachiyomi.animesource.online;
+public abstract class ParsedAnimeHttpSource extends AnimeHttpSource {}
 """,
     "org/jsoup/nodes/Element.java": "package org.jsoup.nodes; public class Element {}",
     "eu/kanade/tachiyomi/util/JsoupExtensionsKt.java": """
@@ -73,7 +90,7 @@ for name in ("Request", "Headers", "RequestBody", "CacheControl", "OkHttpClient"
 
 POSITIVE = """
 package fixture;
-import eu.kanade.tachiyomi.animesource.AnimeSource;
+import eu.kanade.tachiyomi.animesource.*;
 import eu.kanade.tachiyomi.animesource.model.*;
 import eu.kanade.tachiyomi.animesource.online.*;
 import eu.kanade.tachiyomi.network.RequestsKt;
@@ -91,6 +108,9 @@ public class SupportedSymbols {
     }
     public int parse(org.jsoup.nodes.Element element) { return JsoupExtensionsKt.selectInt(element, ".number", 0); }
     public kotlinx.serialization.json.Json json() { return JsonExtensionsKt.getDefaultJson(); }
+    public String config(ConfigurableAnimeSource source) { return ConfigurableAnimeSourceKt.preferenceKey(source); }
+    public String parsed(ParsedAnimeHttpSource source) { return source.getHomeUrl(); }
+    public String scoped(eu.kanade.tachiyomi.network.NetworkHelper helper) { return helper.getBaseUrl(); }
 }
 """
 
@@ -102,7 +122,7 @@ public abstract class MissingSymbols extends AnimeHttpSource {
     public MissingSymbols() { super(); }
     public okhttp3.OkHttpClient rawClient(AnimeHttpSource s) { return s.getClient(); }
     public String existingHook(AnimeHttpSource s) { return s.getHomeUrl(); }
-    public NetworkHelper absent(NetworkHelper value) { return value; }
+    public okhttp3.OkHttpClient rawHelper(NetworkHelper value) { return value.getClient(); }
 }
 """
 
@@ -142,11 +162,12 @@ def main():
                 "--output", dex_dir, outputs / "fixture" / (name + ".class"))
             reports[name] = audit(host, dex_dir / "classes.dex")
         positive, negative = reports["SupportedSymbols"], reports["MissingSymbols"]
-        assert positive["checked"]["methods"] >= 9, positive
+        assert positive["checked"]["methods"] >= 12, positive
         assert positive["checked"]["fields"] >= 1, positive
         assert not any(positive["unresolved"].values()), positive
         assert not positive["hostClassCollisions"], positive
-        assert "Leu/kanade/tachiyomi/network/NetworkHelper;" in negative["unresolved"]["classes"], negative
+        assert "Leu/kanade/tachiyomi/network/NetworkHelper;" not in negative["unresolved"]["classes"], negative
+        assert "Leu/kanade/tachiyomi/network/NetworkHelper;->getClient()Lokhttp3/OkHttpClient;" in negative["unresolved"]["methods"], negative
         assert "Leu/kanade/tachiyomi/animesource/online/AnimeHttpSource;-><init>()V" in negative["unresolved"]["methods"], negative
         assert "Leu/kanade/tachiyomi/animesource/online/AnimeHttpSource;->getClient()Lokhttp3/OkHttpClient;" in negative["unresolved"]["methods"], negative
         assert not any("getHomeUrl" in method for method in negative["unresolved"]["methods"]), negative

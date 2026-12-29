@@ -30,6 +30,7 @@ import com.dhiyugata.nimivue.next.ui.Inspection
 import com.dhiyugata.nimivue.next.ui.CatalogState
 import com.dhiyugata.nimivue.next.ui.RepositoryReview
 import com.dhiyugata.nimivue.next.ui.NextViewModel
+import com.dhiyugata.nimivue.next.compat.CatalogFormat
 import com.dhiyugata.nimivue.next.ui.RemoteCatalogState
 import com.dhiyugata.nimivue.next.ui.RemoteDetailsState
 
@@ -271,7 +272,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha08")
+                    Text("Development build 0.1.0-alpha09")
                     Text("Local library · HTTPS repository metadata · No package installation")
                     Spacer(Modifier.height(12.dp))
                     Text("Local playback, local catalogs and authorized HTTPS metadata browsing. Network video streaming, account sync and external extension execution are not yet available.")
@@ -344,18 +345,35 @@ private fun RepositoryPanel(model: NextViewModel) {
 private fun RemoteCatalogPanel(model: NextViewModel, modifier: Modifier = Modifier) {
     val state by model.remote.collectAsStateWithLifecycle()
     val detail by model.remoteDetails.collectAsStateWithLifecycle()
-    var base by rememberSaveable { mutableStateOf("") }
+    val saved by model.savedCatalog.collectAsStateWithLifecycle()
+    var base by rememberSaveable { mutableStateOf(saved?.baseUrl ?: "") }
+    var formatName by rememberSaveable { mutableStateOf(saved?.format?.name ?: CatalogFormat.JSON.name) }
     var query by rememberSaveable { mutableStateOf("") }
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("Browse HTTPS catalog", style = MaterialTheme.typography.titleLarge)
             Text("Enter the HTTPS directory of a compatible metadata catalog you own or are authorized to use. Searches are sent to that server.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CatalogFormat.entries.forEach { option ->
+                    FilterChip(selected = formatName == option.name,
+                        onClick = { if (formatName != option.name) { formatName = option.name; model.stopRemote() } },
+                        label = { Text(option.name) })
+                }
+            }
+            Text("Choose the catalog’s metadata format. HTML uses NimiVue’s structured catalog protocol.")
+            saved?.let {
+                Text("Saved: ${it.baseUrl} (${it.format.name})", style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(onClick = { base = it.baseUrl; formatName = it.format.name; model.stopRemote() }) { Text("Use saved") }
+                    TextButton(onClick = model::forgetRemoteCatalog) { Text("Forget saved") }
+                }
+            }
             OutlinedTextField(base, { base = it.take(2048) }, label = { Text("Catalog base URL ending in /") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(query, { query = it.take(200) }, label = { Text("Search titles (optional)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { model.searchRemote(base, query) },
+                Button(onClick = { model.searchRemote(base, query, CatalogFormat.valueOf(formatName)) },
                     enabled = base.isNotBlank() && state !is RemoteCatalogState.Loading) {
                     Text(if (query.isBlank()) "Browse" else "Search")
                 }
@@ -368,7 +386,10 @@ private fun RemoteCatalogPanel(model: NextViewModel, modifier: Modifier = Modifi
             is RemoteCatalogState.Error -> item { Text(current.message, color = MaterialTheme.colorScheme.error) }
             is RemoteCatalogState.Ready -> {
                 item {
-                    Text("Page ${current.page} · ${current.result.animes.size} titles")
+                    Text("${current.profile.format.name} · Page ${current.page} · ${current.result.animes.size} titles")
+                    TextButton(onClick = model::saveRemoteCatalog, enabled = saved != current.profile) {
+                        Text(if (saved == current.profile) "Catalog saved" else "Save catalog")
+                    }
                     Row {
                         TextButton(onClick = { model.remotePage(-1) }, enabled = current.page > 1) { Text("Previous") }
                         TextButton(onClick = { model.remotePage(1) },

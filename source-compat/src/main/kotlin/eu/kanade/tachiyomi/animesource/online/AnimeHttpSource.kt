@@ -1,9 +1,8 @@
 package eu.kanade.tachiyomi.animesource.online
 
 import com.dhiyugata.nimivue.next.compat.suspendSingle
-import com.dhiyugata.nimivue.next.network.HttpsSourceTransport
 import com.dhiyugata.nimivue.next.network.SourceTransport
-import com.dhiyugata.nimivue.next.network.SourceUrlPolicy
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.*
 import kotlinx.coroutines.Dispatchers
@@ -18,10 +17,10 @@ import rx.Observable
 @Suppress("DEPRECATION")
 abstract class AnimeHttpSource protected constructor(
     base: String,
-    private val transport: SourceTransport,
+    transport: SourceTransport,
 ) : AnimeCatalogueSource {
-    private val scope = SourceUrlPolicy.base(base)
-    val baseUrl: String = scope.toString()
+    protected val network = NetworkHelper(base, transport)
+    val baseUrl: String = network.baseUrl
     open val versionId: Int = 1
     open fun getHomeUrl(): String = baseUrl
     override val supportsLatest: Boolean = false
@@ -36,9 +35,7 @@ abstract class AnimeHttpSource protected constructor(
     protected abstract fun episodeListParse(bytes: ByteArray, anime: SAnime): List<SEpisode>
 
     private suspend fun <T> request(url: HttpUrl, parse: (ByteArray) -> T): T {
-        SourceUrlPolicy.validate(scope, url)
-        val body = transport.fetch(url)
-        require(body.size <= HttpsSourceTransport.MAX_BYTES) { "Catalog response too large" }
+        val body = network.fetch(url)
         return withContext(Dispatchers.Default) { parse(body) }
     }
 

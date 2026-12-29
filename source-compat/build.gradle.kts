@@ -18,6 +18,7 @@ dependencies {
     api("io.reactivex:rxjava:1.3.8")
     api("com.squareup.okhttp3:okhttp:4.12.0")
     api("org.jsoup:jsoup:1.18.3")
+    api("androidx.preference:preference:1.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.8.1")
     testImplementation("junit:junit:4.13.2")
