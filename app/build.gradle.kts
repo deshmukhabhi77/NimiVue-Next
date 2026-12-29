@@ -12,8 +12,8 @@ android {
         applicationId = "com.dhiyugata.nimivue.next.dev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-alpha01"
+        versionCode = 2
+        versionName = "0.1.0-alpha02"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -35,5 +35,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.1")
     ksp("androidx.room:room-compiler:2.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+    implementation("androidx.media3:media3-exoplayer:1.6.1")
+    implementation("androidx.media3:media3-ui:1.6.1")
     testImplementation("junit:junit:4.13.2")
 }

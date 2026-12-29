@@ -15,12 +15,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dhiyugata.nimivue.next.extensions.Assessment
+import com.dhiyugata.nimivue.next.playback.LocalPlayerActivity
 import com.dhiyugata.nimivue.next.ui.Inspection
 import com.dhiyugata.nimivue.next.ui.NextViewModel
 
@@ -52,15 +54,21 @@ private fun NextApp(model: NextViewModel = viewModel()) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(model::inspect)
     }
+    val context = LocalContext.current
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri?.scheme == "content") {
+            context.startActivity(LocalPlayerActivity.intent(context, uri))
+        }
+    }
     Scaffold(
         bottomBar = {
             NavigationBar {
-                val labels = listOf("Library", "Extensions", "Settings")
+                val labels = listOf("Library", "Extensions", "Player", "Settings")
                 labels.forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = tab == index,
                         onClick = { tab = index },
-                        icon = { Text(listOf("▤", "◇", "⚙")[index]) },
+                        icon = { Text(listOf("▤", "◇", "▶", "⚙")[index]) },
                         label = { Text(label) },
                     )
                 }
@@ -147,9 +155,12 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(status, style = MaterialTheme.typography.titleMedium)
                                             Text("Package: ${r.packageName}")
-                                            Text("Version: ${r.version}")
+                                            Text("Version: ${r.version} (${r.versionCode})")
                                             Text("API hint: ${r.apiVersion ?: "Unknown"}")
                                             Text("SHA-256: ${r.sha256}")
+                                            Text("Android-reported signer SHA-256:")
+                                            if (r.reportedSignerSha256.isEmpty()) Text("Unavailable")
+                                            else r.reportedSignerSha256.forEach { Text(it) }
                                             Text("Not verified or trusted. Execution disabled.")
                                         }
                                     }
@@ -158,13 +169,22 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                         }
                     }
                 }
+                2 -> {
+                    Text("Nimi Engine", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Play a video you own or are authorized to access. Playback stops when the player is backgrounded.")
+                    Button(
+                        onClick = { videoPicker.launch(arrayOf("video/*")) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    ) { Text("Choose local video") }
+                }
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha01")
+                    Text("Development build 0.1.0-alpha02")
                     Text("Local library · No network access · No package installation")
                     Spacer(Modifier.height(12.dp))
-                    Text("Playback, account sync and verified extension loading are not yet available.")
+                    Text("Local playback is available in source. Network streaming, account sync and verified extension loading are not yet available.")
                 }
             }
         }

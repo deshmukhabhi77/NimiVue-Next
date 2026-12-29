@@ -12,6 +12,8 @@ import java.security.MessageDigest
 data class ArchiveReport(
     val packageName: String,
     val version: String,
+    val versionCode: Long,
+    val reportedSignerSha256: List<String>,
     val apiVersion: Int?,
     val assessment: Assessment,
     val sha256: String,
@@ -42,7 +44,10 @@ class ArchiveInspector(private val context: Context) {
                     }
                 }
             }
-            val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA
+            val signingFlag = if (Build.VERSION.SDK_INT >= 28) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else PackageManager.GET_SIGNATURES
+            val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA or signingFlag
             val pm = context.packageManager
             val info = requireNotNull(
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -59,8 +64,16 @@ class ArchiveInspector(private val context: Context) {
             val fallback = info.versionName?.substringBeforeLast('.')?.toDoubleOrNull()
                 ?.takeIf { it.isFinite() && it == it.toInt().toDouble() }?.toInt()
             val api = declared ?: fallback
+            val signers = if (Build.VERSION.SDK_INT >= 28) {
+                info.signingInfo?.apkContentsSigners
+            } else info.signatures
+            val signerDigests = signers.orEmpty().map {
+                MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
+                    .joinToString("") { byte -> "%02x".format(byte.toInt() and 255) }
+            }.distinct().sorted()
+            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
             ArchiveReport(
-                info.packageName, info.versionName ?: "Unknown", api,
+                info.packageName, info.versionName ?: "Unknown", code, signerDigests, api,
                 ExtensionContract.assess(feature, metadata?.getString(ExtensionContract.SOURCE_CLASS), api),
                 digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) },
             )
