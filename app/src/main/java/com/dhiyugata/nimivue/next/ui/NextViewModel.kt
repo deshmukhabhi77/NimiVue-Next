@@ -11,6 +11,12 @@ import com.dhiyugata.nimivue.next.extensions.ArchiveReport
 import com.dhiyugata.nimivue.next.source.LocalCatalog
 import com.dhiyugata.nimivue.next.compat.LocalCatalogueSource
 import com.dhiyugata.nimivue.next.compat.BuiltInSourceHost
+import com.dhiyugata.nimivue.next.compat.HttpCatalogSource
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.model.AnimesPage
+import eu.kanade.tachiyomi.animesource.model.SAnime
+import eu.kanade.tachiyomi.animesource.model.SAnimeEpisodeUpdate
+import kotlinx.coroutines.Job
 import com.dhiyugata.nimivue.next.network.RepositoryIndex
 import com.dhiyugata.nimivue.next.network.RepositoryPreview
 import org.json.JSONArray
@@ -36,6 +42,67 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _catalog = MutableStateFlow<CatalogState>(CatalogState.Empty)
     val catalog = _catalog.asStateFlow()
+
+    private val _remote = MutableStateFlow<RemoteCatalogState>(RemoteCatalogState.Empty)
+    val remote = _remote.asStateFlow()
+    private val _remoteDetails = MutableStateFlow<RemoteDetailsState>(RemoteDetailsState.Empty)
+    val remoteDetails = _remoteDetails.asStateFlow()
+    private var remoteJob: Job? = null
+    private var detailsJob: Job? = null
+
+    fun searchRemote(base: String, query: String) {
+        try {
+            loadRemote(BuiltInSourceHost.remote(base.trim()), query.trim(), 1)
+        } catch (_: IllegalArgumentException) {
+            stopRemote()
+            _remote.value = RemoteCatalogState.Error("Use a public HTTPS catalog directory ending in /.")
+        }
+    }
+
+    fun remotePage(delta: Int) {
+        val current = _remote.value as? RemoteCatalogState.Ready ?: return
+        if (delta !in listOf(-1, 1) || (delta == 1 && !current.result.hasNextPage)) return
+        val next = current.page + delta
+        if (next in 1..100) loadRemote(current.source, current.query, next)
+    }
+
+    private fun loadRemote(source: HttpCatalogSource, query: String, page: Int) {
+        stopRemote()
+        _remote.value = RemoteCatalogState.Loading
+        remoteJob = viewModelScope.launch {
+            try {
+                val result = if (query.isBlank()) source.getPopularAnime(page)
+                else source.getSearchAnime(page, query, AnimeFilterList())
+                _remote.value = RemoteCatalogState.Ready(source, query, page, result)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _remote.value = RemoteCatalogState.Error("Catalog request failed. Check the URL, format and connection.")
+            }
+        }
+    }
+
+    fun stopRemote() {
+        remoteJob?.cancel()
+        detailsJob?.cancel()
+        _remote.value = RemoteCatalogState.Empty
+        _remoteDetails.value = RemoteDetailsState.Empty
+    }
+
+    fun remoteDetails(anime: SAnime) {
+        val current = _remote.value as? RemoteCatalogState.Ready ?: return
+        if (current.result.animes.none { it.url == anime.url }) return
+        detailsJob?.cancel()
+        _remoteDetails.value = RemoteDetailsState.Loading(anime.url)
+        detailsJob = viewModelScope.launch {
+            try {
+                val value = current.source.getAnimeEpisodeUpdate(anime, emptyList(), true, true)
+                _remoteDetails.value = RemoteDetailsState.Ready(anime.url, value)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _remoteDetails.value = RemoteDetailsState.Error(anime.url)
+            }
+        }
+    }
 
     private val repoIndex = RepositoryIndex()
     private val repoPrefs = app.getSharedPreferences("repository_metadata", 0)
@@ -161,4 +228,19 @@ sealed interface RepositoryReview {
     data object Loading : RepositoryReview
     data class Ready(val preview: RepositoryPreview) : RepositoryReview
     data class Error(val message: String) : RepositoryReview
+}
+
+sealed interface RemoteCatalogState {
+    data object Empty : RemoteCatalogState
+    data object Loading : RemoteCatalogState
+    data class Ready(val source: HttpCatalogSource, val query: String, val page: Int,
+        val result: AnimesPage) : RemoteCatalogState
+    data class Error(val message: String) : RemoteCatalogState
+}
+
+sealed interface RemoteDetailsState {
+    data object Empty : RemoteDetailsState
+    data class Loading(val id: String) : RemoteDetailsState
+    data class Ready(val id: String, val result: SAnimeEpisodeUpdate) : RemoteDetailsState
+    data class Error(val id: String) : RemoteDetailsState
 }

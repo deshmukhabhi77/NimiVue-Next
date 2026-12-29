@@ -79,9 +79,14 @@ class RepositoryTransport : MetadataTransport {
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
-    override suspend fun fetch(url: HttpUrl): ByteArray =
+    override suspend fun fetch(url: HttpUrl): ByteArray {
+        RepositoryUrlPolicy.parse(url.toString())
+        return fetchValidated(url, MAX_BYTES)
+    }
+
+    // Callers in this module must validate URL scope before entering here.
+    internal suspend fun fetchValidated(url: HttpUrl, limit: Int): ByteArray =
         suspendCancellableCoroutine { continuation ->
-            RepositoryUrlPolicy.parse(url.toString())
             val call = client.newCall(GET(url))
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -93,8 +98,8 @@ class RepositoryTransport : MetadataTransport {
                         val result = response.use {
                             if (!it.isSuccessful) throw IOException("Repository HTTP status ${it.code}")
                             val body = requireNotNull(it.body)
-                            if (body.contentLength() > MAX_BYTES) throw IOException("Repository too large")
-                            unpack(body.byteStream().use(::readBounded))
+                            if (body.contentLength() > limit) throw IOException("Response too large")
+                            unpack(body.byteStream().use { stream -> readBounded(stream, limit) }, limit)
                         }
                         if (continuation.isActive) continuation.resume(result)
                     } catch (e: Exception) {
@@ -106,21 +111,21 @@ class RepositoryTransport : MetadataTransport {
 
     companion object {
         const val MAX_BYTES = 4 * 1024 * 1024
-        internal fun readBounded(input: InputStream): ByteArray {
+        internal fun readBounded(input: InputStream, limit: Int = MAX_BYTES): ByteArray {
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
-                if (out.size() + count > MAX_BYTES) throw IOException("Repository too large")
+                if (out.size() + count > limit) throw IOException("Response too large")
                 out.write(buffer, 0, count)
             }
             return out.toByteArray()
         }
-        internal fun unpack(bytes: ByteArray): ByteArray {
-            require(bytes.size <= MAX_BYTES)
+        internal fun unpack(bytes: ByteArray, limit: Int = MAX_BYTES): ByteArray {
+            require(bytes.size <= limit)
             return if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
-                GZIPInputStream(ByteArrayInputStream(bytes)).use(::readBounded)
+                GZIPInputStream(ByteArrayInputStream(bytes)).use { readBounded(it, limit) }
             } else bytes
         }
     }

@@ -30,6 +30,8 @@ import com.dhiyugata.nimivue.next.ui.Inspection
 import com.dhiyugata.nimivue.next.ui.CatalogState
 import com.dhiyugata.nimivue.next.ui.RepositoryReview
 import com.dhiyugata.nimivue.next.ui.NextViewModel
+import com.dhiyugata.nimivue.next.ui.RemoteCatalogState
+import com.dhiyugata.nimivue.next.ui.RemoteDetailsState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -207,46 +209,57 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                     ) { Text("Choose local video") }
                 }
                 3 -> {
-                    var query by rememberSaveable { mutableStateOf("") }
-                    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
-                    Text("Browse local catalog", style = MaterialTheme.typography.titleLarge)
-                    Text("Import metadata from a catalog you own. Internet playback sources are not enabled.")
-                    Button(onClick = { catalogPicker.launch(arrayOf("application/json", "text/plain")) },
-                        enabled = catalogState !is CatalogState.Loading,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        Text("Import JSON catalog")
+                    var useRemote by rememberSaveable { mutableStateOf(false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !useRemote, onClick = { useRemote = false; model.stopRemote() },
+                            label = { Text("Local") })
+                        FilterChip(selected = useRemote, onClick = { useRemote = true },
+                            label = { Text("HTTPS catalog") })
                     }
-                    when (val state = catalogState) {
-                        CatalogState.Empty -> Text("No catalog imported")
-                        CatalogState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        is CatalogState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error)
-                        is CatalogState.Ready -> {
-                            OutlinedTextField(query, { query = it.take(200) },
-                                label = { Text("Search titles") }, singleLine = true,
-                                modifier = Modifier.fillMaxWidth())
-                            val titles = remember(state, query) { state.catalog.search(query).animes }
-                            Text("${titles.size} titles")
-                            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            LazyColumn(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(titles, key = { it.url }) { anime ->
-                                    ElevatedCard(Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(12.dp)) {
-                                            Text(anime.title, style = MaterialTheme.typography.titleMedium)
-                                            anime.description?.let { Text(it) }
-                                            Row {
-                                                TextButton(onClick = { expandedId = if (expandedId == anime.url) null else anime.url }) {
-                                                    Text(if (expandedId == anime.url) "Hide episodes" else "Episodes")
+                    if (useRemote) {
+                        RemoteCatalogPanel(model, Modifier.weight(1f))
+                    } else {
+                        var query by rememberSaveable { mutableStateOf("") }
+                        var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
+                        Text("Browse local catalog", style = MaterialTheme.typography.titleLarge)
+                        Text("Import metadata from a catalog you own. Internet playback sources are not enabled.")
+                        Button(onClick = { catalogPicker.launch(arrayOf("application/json", "text/plain")) },
+                            enabled = catalogState !is CatalogState.Loading,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            Text("Import JSON catalog")
+                        }
+                        when (val state = catalogState) {
+                            CatalogState.Empty -> Text("No catalog imported")
+                            CatalogState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                            is CatalogState.Error -> Text(state.message, color = MaterialTheme.colorScheme.error)
+                            is CatalogState.Ready -> {
+                                OutlinedTextField(query, { query = it.take(200) },
+                                    label = { Text("Search titles") }, singleLine = true,
+                                    modifier = Modifier.fillMaxWidth())
+                                val titles = remember(state, query) { state.catalog.search(query).animes }
+                                Text("${titles.size} titles")
+                                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(titles, key = { it.url }) { anime ->
+                                        ElevatedCard(Modifier.fillMaxWidth()) {
+                                            Column(Modifier.padding(12.dp)) {
+                                                Text(anime.title, style = MaterialTheme.typography.titleMedium)
+                                                anime.description?.let { Text(it) }
+                                                Row {
+                                                    TextButton(onClick = { expandedId = if (expandedId == anime.url) null else anime.url }) {
+                                                        Text(if (expandedId == anime.url) "Hide episodes" else "Episodes")
+                                                    }
+                                                    TextButton(onClick = { model.add(anime.title) }) { Text("Add to library") }
                                                 }
-                                                TextButton(onClick = { model.add(anime.title) }) { Text("Add to library") }
-                                            }
-                                            if (expandedId == anime.url) {
-                                                val episodes = remember(state, anime.url) { state.catalog.episodes(anime.url) }
-                                                Text("${episodes.size} episodes")
-                                                episodes.take(50).forEach { Text(it.name) }
-                                                if (episodes.size > 50) Text("First 50 shown")
+                                                if (expandedId == anime.url) {
+                                                    val episodes = remember(state, anime.url) { state.catalog.episodes(anime.url) }
+                                                    Text("${episodes.size} episodes")
+                                                    episodes.take(50).forEach { Text(it.name) }
+                                                    if (episodes.size > 50) Text("First 50 shown")
+                                                }
                                             }
                                         }
                                     }
@@ -258,10 +271,10 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha06")
+                    Text("Development build 0.1.0-alpha07")
                     Text("Local library · HTTPS repository metadata · No package installation")
                     Spacer(Modifier.height(12.dp))
-                    Text("Local playback and JSON catalog browsing. Network streaming, account sync and verified extension loading are not yet available.")
+                    Text("Local playback, local catalogs and authorized HTTPS metadata browsing. Network video streaming, account sync and external extension execution are not yet available.")
                 }
             }
         }
@@ -322,6 +335,69 @@ private fun RepositoryPanel(model: NextViewModel) {
                     Text(item.packageName, style = MaterialTheme.typography.bodySmall)
                 }
                 Text("Showing ${minOf(visible.size, 25)} of ${visible.size} matches")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteCatalogPanel(model: NextViewModel, modifier: Modifier = Modifier) {
+    val state by model.remote.collectAsStateWithLifecycle()
+    val detail by model.remoteDetails.collectAsStateWithLifecycle()
+    var base by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text("Browse HTTPS catalog", style = MaterialTheme.typography.titleLarge)
+            Text("Enter the HTTPS directory of a compatible metadata catalog you own or are authorized to use. Searches are sent to that server.")
+            OutlinedTextField(base, { base = it.take(2048) }, label = { Text("Catalog base URL ending in /") },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(query, { query = it.take(200) }, label = { Text("Search titles (optional)") },
+                singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { model.searchRemote(base, query) },
+                    enabled = base.isNotBlank() && state !is RemoteCatalogState.Loading) {
+                    Text(if (query.isBlank()) "Browse" else "Search")
+                }
+                TextButton(onClick = model::stopRemote, enabled = state !is RemoteCatalogState.Empty) { Text("Clear") }
+            }
+        }
+        when (val current = state) {
+            RemoteCatalogState.Empty -> Unit
+            RemoteCatalogState.Loading -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            is RemoteCatalogState.Error -> item { Text(current.message, color = MaterialTheme.colorScheme.error) }
+            is RemoteCatalogState.Ready -> {
+                item {
+                    Text("Page ${current.page} · ${current.result.animes.size} titles")
+                    Row {
+                        TextButton(onClick = { model.remotePage(-1) }, enabled = current.page > 1) { Text("Previous") }
+                        TextButton(onClick = { model.remotePage(1) },
+                            enabled = current.result.hasNextPage && current.page < 100) { Text("Next") }
+                    }
+                }
+                items(current.result.animes, key = { it.url }) { anime ->
+                    ElevatedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(anime.title, style = MaterialTheme.typography.titleMedium)
+                            anime.description?.let { Text(it) }
+                            Row {
+                                TextButton(onClick = { model.remoteDetails(anime) }) { Text("Details & episodes") }
+                                TextButton(onClick = { model.add(anime.title) }) { Text("Add to library") }
+                            }
+                            when (val info = detail) {
+                                RemoteDetailsState.Empty -> Unit
+                                is RemoteDetailsState.Loading -> if (info.id == anime.url) LinearProgressIndicator(Modifier.fillMaxWidth()) else Unit
+                                is RemoteDetailsState.Error -> if (info.id == anime.url) Text("Unable to load details or episodes.") else Unit
+                                is RemoteDetailsState.Ready -> if (info.id == anime.url) {
+                                    info.result.anime.description?.let { Text(it) }
+                                    Text("${info.result.episodes.size} episodes")
+                                    info.result.episodes.take(50).forEach { Text(it.name) }
+                                    if (info.result.episodes.size > 50) Text("First 50 shown")
+                                } else Unit
+                            }
+                        }
+                    }
+                }
             }
         }
     }
