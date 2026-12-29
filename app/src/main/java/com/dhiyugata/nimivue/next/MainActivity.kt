@@ -235,7 +235,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha03")
+                    Text("Development build 0.1.0-alpha04")
                     Text("Local library · No network access · No package installation")
                     Spacer(Modifier.height(12.dp))
                     Text("Local playback and JSON catalog browsing. Network streaming, account sync and verified extension loading are not yet available.")

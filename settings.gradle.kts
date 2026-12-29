@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "NimiVueNext"
-include(":app", ":source-api")
+include(":app", ":source-api", ":source-compat")

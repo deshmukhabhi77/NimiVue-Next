@@ -9,6 +9,7 @@ import com.dhiyugata.nimivue.next.data.LibraryItem
 import com.dhiyugata.nimivue.next.extensions.ArchiveInspector
 import com.dhiyugata.nimivue.next.extensions.ArchiveReport
 import com.dhiyugata.nimivue.next.source.LocalCatalog
+import com.dhiyugata.nimivue.next.compat.LocalCatalogueSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -53,7 +54,7 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     LocalCatalog.parse(bytes.toString(Charsets.UTF_8))
                 }
-                _catalog.value = CatalogState.Ready(parsed)
+                _catalog.value = CatalogState.Ready(LocalCatalogueSource(parsed))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -96,6 +97,6 @@ sealed interface Inspection {
 sealed interface CatalogState {
     data object Empty : CatalogState
     data object Loading : CatalogState
-    data class Ready(val catalog: LocalCatalog) : CatalogState
+    data class Ready(val catalog: LocalCatalogueSource) : CatalogState
     data class Error(val message: String) : CatalogState
 }

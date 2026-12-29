@@ -30,5 +30,6 @@ jobs:
           [[ -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]] || missing+=("build-tools;35.0.0")
           if (( ${#missing[@]} )); then "$sdkmanager" --sdk_root="$ANDROID_HOME" --install "${missing[@]}"; fi
       - run: python3 scripts/check_foundation.py
-      - run: gradle --no-daemon :source-api:test :app:lintDebug :app:testDebugUnitTest :app:compileDebugKotlin
+      - run: gradle --no-daemon :source-api:test :source-compat:testDebugUnitTest :app:lintDebug :app:testDebugUnitTest :app:compileDebugKotlin :app:assembleDebug
       - run: python3 scripts/check_merged_manifest.py
+      - run: python3 scripts/check_apk_verifier.py

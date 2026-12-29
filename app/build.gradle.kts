@@ -12,8 +12,8 @@ android {
         applicationId = "com.dhiyugata.nimivue.next.dev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.1.0-alpha03"
+        versionCode = 4
+        versionName = "0.1.0-alpha04"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -24,7 +24,7 @@ android {
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
-    implementation(project(":source-api"))
+    implementation(project(":source-compat"))
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
