@@ -4,17 +4,18 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 app = root / "app" / "src" / "main"
 manifest = ET.parse(app / "AndroidManifest.xml").getroot()
-assert all(p.get("{http://schemas.android.com/tools}node") == "remove"
-           for p in manifest.findall("uses-permission")), "Local-only build must not request permissions"
+requested = {p.get("{http://schemas.android.com/apk/res/android}name") for p in manifest.findall("uses-permission")
+             if p.get("{http://schemas.android.com/tools}node") != "remove"}
+assert requested == {"android.permission.INTERNET"}, "Unexpected app-requested permissions"
 for path in (app / "res").rglob("*.xml"):
     ET.parse(path)
 sources = list((app / "java").rglob("*.kt")) + list((root / "source-api" / "src" / "main").rglob("*.kt"))
 sources += list((root / "source-compat" / "src" / "main").rglob("*.kt"))
-assert len(sources) == 26
+assert len(sources) == 29
 for path in sources:
     source = path.read_text()
     for forbidden in ["DexClassLoader", "PathClassLoader", "Class.forName(", "REQUEST_INSTALL_PACKAGES", "QUERY_ALL_PACKAGES"]:
         assert forbidden not in source, f"{path}: {forbidden}"
 assert "Room.databaseBuilder" in "\n".join(p.read_text() for p in sources)
 assert "testDebugUnitTest" in (root / ".github/workflows/verify.yml").read_text()
-print(f"Static foundation checks passed: {len(sources)} Kotlin production files, valid XML, no app-requested permissions, no class loaders or package-install APIs. Not compilation or runtime tests.")
+print(f"Static foundation checks passed: {len(sources)} Kotlin production files, valid XML, only Internet permission, no class loaders or package-install APIs. Not compilation or runtime tests.")

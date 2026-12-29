@@ -25,6 +25,7 @@ import com.dhiyugata.nimivue.next.extensions.Assessment
 import com.dhiyugata.nimivue.next.playback.LocalPlayerActivity
 import com.dhiyugata.nimivue.next.ui.Inspection
 import com.dhiyugata.nimivue.next.ui.CatalogState
+import com.dhiyugata.nimivue.next.ui.RepositoryReview
 import com.dhiyugata.nimivue.next.ui.NextViewModel
 
 class MainActivity : ComponentActivity() {
@@ -134,7 +135,9 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 }
                 1 -> {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item { RepositoryPanel(model) }
                         item {
+                            HorizontalDivider()
                             Text("Extension review", style = MaterialTheme.typography.titleLarge)
                             Text("Select a local extension APK to inspect its metadata. This build never installs or executes it.")
                             Button(
@@ -187,7 +190,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                     var query by rememberSaveable { mutableStateOf("") }
                     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
                     Text("Browse local catalog", style = MaterialTheme.typography.titleLarge)
-                    Text("Import metadata from a catalog you own. Internet sources are not enabled.")
+                    Text("Import metadata from a catalog you own. Internet playback sources are not enabled.")
                     Button(onClick = { catalogPicker.launch(arrayOf("application/json", "text/plain")) },
                         enabled = catalogState !is CatalogState.Loading,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -235,11 +238,70 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha04")
-                    Text("Local library · No network access · No package installation")
+                    Text("Development build 0.1.0-alpha05")
+                    Text("Local library · HTTPS repository metadata · No package installation")
                     Spacer(Modifier.height(12.dp))
                     Text("Local playback and JSON catalog browsing. Network streaming, account sync and verified extension loading are not yet available.")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepositoryPanel(model: NextViewModel) {
+    val state by model.repoReview.collectAsStateWithLifecycle()
+    val saved by model.savedRepos.collectAsStateWithLifecycle()
+    var url by rememberSaveable { mutableStateOf("") }
+    var fingerprint by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Extension repositories", style = MaterialTheme.typography.titleLarge)
+        Text("Review a direct HTTPS index URL and a signer fingerprint obtained separately from its publisher.")
+        OutlinedTextField(url, { url = it.take(2048) }, label = { Text("repo.json or index.pb URL") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(fingerprint, { fingerprint = it.take(191) }, label = { Text("Expected SHA-256 signer fingerprint") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { model.previewRepository(url, fingerprint) },
+            enabled = url.isNotBlank() && fingerprint.isNotBlank() && state !is RepositoryReview.Loading,
+            modifier = Modifier.fillMaxWidth()) { Text("Review repository") }
+        saved.forEach { repo ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(repo.name, style = MaterialTheme.typography.titleMedium)
+                    Text(repo.url, style = MaterialTheme.typography.bodySmall)
+                    Row {
+                        TextButton(enabled = state !is RepositoryReview.Loading, onClick = {
+                            url = repo.url; fingerprint = repo.fingerprint
+                            model.previewRepository(repo.url, repo.fingerprint)
+                        }) { Text("Refresh") }
+                        TextButton(onClick = { model.removeRepository(repo.url) }) { Text("Remove") }
+                    }
+                }
+            }
+        }
+        when (val review = state) {
+            RepositoryReview.Empty -> Unit
+            RepositoryReview.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            is RepositoryReview.Error -> Text(review.message, color = MaterialTheme.colorScheme.error)
+            is RepositoryReview.Ready -> {
+                val preview = review.preview
+                Text(preview.name, style = MaterialTheme.typography.titleMedium)
+                Text("Claimed fingerprint matches. APK signatures have not been verified.")
+                Text("${preview.entries.size} metadata entries · no installation or execution")
+                Button(onClick = { model.saveRepository(preview) },
+                    enabled = saved.none { it.url == preview.url && it.fingerprint == preview.claimedFingerprint } &&
+                        (saved.size < 20 || saved.any { it.url == preview.url })) { Text("Save repository") }
+                OutlinedTextField(query, { query = it.take(200) }, label = { Text("Search extension metadata") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                val visible = remember(preview, query) { preview.entries.filter {
+                    it.name.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true)
+                } }
+                visible.take(25).forEach { item ->
+                    Text("${item.name} · ${item.versionName}", style = MaterialTheme.typography.bodyMedium)
+                    Text(item.packageName, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Showing ${minOf(visible.size, 25)} of ${visible.size} matches")
             }
         }
     }

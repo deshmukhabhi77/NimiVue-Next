@@ -10,6 +10,10 @@ import com.dhiyugata.nimivue.next.extensions.ArchiveInspector
 import com.dhiyugata.nimivue.next.extensions.ArchiveReport
 import com.dhiyugata.nimivue.next.source.LocalCatalog
 import com.dhiyugata.nimivue.next.compat.LocalCatalogueSource
+import com.dhiyugata.nimivue.next.network.RepositoryIndex
+import com.dhiyugata.nimivue.next.network.RepositoryPreview
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +35,55 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _catalog = MutableStateFlow<CatalogState>(CatalogState.Empty)
     val catalog = _catalog.asStateFlow()
+
+    private val repoIndex = RepositoryIndex()
+    private val repoPrefs = app.getSharedPreferences("repository_metadata", 0)
+    private val _repoReview = MutableStateFlow<RepositoryReview>(RepositoryReview.Empty)
+    val repoReview = _repoReview.asStateFlow()
+    private val _savedRepos = MutableStateFlow(readSavedRepositories())
+    val savedRepos = _savedRepos.asStateFlow()
+
+    private fun readSavedRepositories(): List<SavedRepository> = runCatching {
+        val array = JSONArray(repoPrefs.getString("items", "[]") ?: "[]")
+        (0 until minOf(array.length(), 20)).map {
+            val obj = array.getJSONObject(it)
+            SavedRepository(obj.getString("url"), obj.getString("name"), obj.getString("fingerprint"))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun storeRepositories(items: List<SavedRepository>) {
+        val array = JSONArray()
+        items.forEach { info ->
+            array.put(JSONObject().put("url", info.url).put("name", info.name).put("fingerprint", info.fingerprint))
+        }
+        repoPrefs.edit().putString("items", array.toString()).apply()
+        _savedRepos.value = items
+    }
+
+    fun previewRepository(url: String, fingerprint: String) {
+        if (_repoReview.value is RepositoryReview.Loading) return
+        _repoReview.value = RepositoryReview.Loading
+        viewModelScope.launch {
+            try { _repoReview.value = RepositoryReview.Ready(repoIndex.preview(url.trim(), fingerprint)) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _repoReview.value = RepositoryReview.Error(
+                "Preview failed. Check the direct HTTPS index URL, expected signer fingerprint, format and connection.") }
+        }
+    }
+
+    fun saveRepository(preview: RepositoryPreview) {
+        if ((_repoReview.value as? RepositoryReview.Ready)?.preview != preview) return
+        val current = _savedRepos.value.filterNot { it.url == preview.url }
+        if (current.size >= 20) return
+        storeRepositories(current + SavedRepository(preview.url, preview.name, preview.claimedFingerprint))
+    }
+
+    fun removeRepository(url: String) {
+        storeRepositories(_savedRepos.value.filterNot { it.url == url })
+        if ((_repoReview.value as? RepositoryReview.Ready)?.preview?.url == url) {
+            _repoReview.value = RepositoryReview.Empty
+        }
+    }
 
     fun importCatalog(uri: Uri) {
         if (_catalog.value is CatalogState.Loading) return
@@ -99,4 +152,12 @@ sealed interface CatalogState {
     data object Loading : CatalogState
     data class Ready(val catalog: LocalCatalogueSource) : CatalogState
     data class Error(val message: String) : CatalogState
+}
+
+data class SavedRepository(val url: String, val name: String, val fingerprint: String)
+sealed interface RepositoryReview {
+    data object Empty : RepositoryReview
+    data object Loading : RepositoryReview
+    data class Ready(val preview: RepositoryPreview) : RepositoryReview
+    data class Error(val message: String) : RepositoryReview
 }

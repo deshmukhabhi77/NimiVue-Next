@@ -12,8 +12,8 @@ android {
         applicationId = "com.dhiyugata.nimivue.next.dev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.0-alpha04"
+        versionCode = 5
+        versionName = "0.1.0-alpha05"
     }
     buildFeatures { compose = true }
     compileOptions {
