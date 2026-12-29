@@ -10,6 +10,7 @@ import com.dhiyugata.nimivue.next.extensions.ArchiveInspector
 import com.dhiyugata.nimivue.next.extensions.ArchiveReport
 import com.dhiyugata.nimivue.next.source.LocalCatalog
 import com.dhiyugata.nimivue.next.compat.LocalCatalogueSource
+import com.dhiyugata.nimivue.next.compat.BuiltInSourceHost
 import com.dhiyugata.nimivue.next.network.RepositoryIndex
 import com.dhiyugata.nimivue.next.network.RepositoryPreview
 import org.json.JSONArray
@@ -107,7 +108,7 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     LocalCatalog.parse(bytes.toString(Charsets.UTF_8))
                 }
-                _catalog.value = CatalogState.Ready(LocalCatalogueSource(parsed))
+                _catalog.value = CatalogState.Ready(BuiltInSourceHost.local(parsed))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

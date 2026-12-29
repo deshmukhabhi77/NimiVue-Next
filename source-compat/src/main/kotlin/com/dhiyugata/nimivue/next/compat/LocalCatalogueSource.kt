@@ -10,7 +10,7 @@ import rx.Observable
 
 /** Only first-party, imported local metadata. No external classes are initialized. */
 class LocalCatalogueSource(private val catalog: LocalCatalog) : AnimeCatalogueSource, NimiCatalog by catalog {
-    override val id: Long = 901L
+    override val id: Long = BuiltInSourceHost.LOCAL_ID
     override val name: String = "Local catalog"
     override val lang: String = ""
     override val supportsLatest = false

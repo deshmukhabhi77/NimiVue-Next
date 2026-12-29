@@ -17,9 +17,10 @@ data class ArchiveReport(
     val apiVersion: Int?,
     val assessment: Assessment,
     val sha256: String,
+    val signature: ApkSignatureEvidence,
 )
 
-/** Reads only the chosen local APK's metadata. Does not install, load, or trust it. */
+/** Reads and verifies a snapshot of the chosen local APK. Does not install, load, or trust it. */
 class ArchiveInspector(private val context: Context) {
     @Suppress("DEPRECATION")
     suspend fun inspect(uri: Uri): ArchiveReport = withContext(Dispatchers.IO) {
@@ -44,6 +45,7 @@ class ArchiveInspector(private val context: Context) {
                     }
                 }
             }
+            val verification = ApkSignatureInspector.verify(file)
             val signingFlag = if (Build.VERSION.SDK_INT >= 28) {
                 PackageManager.GET_SIGNING_CERTIFICATES
             } else PackageManager.GET_SIGNATURES
@@ -76,6 +78,7 @@ class ArchiveInspector(private val context: Context) {
                 info.packageName, info.versionName ?: "Unknown", code, signerDigests, api,
                 ExtensionContract.assess(feature, metadata?.getString(ExtensionContract.SOURCE_CLASS), api),
                 digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) },
+                verification,
             )
         } finally {
             file.delete()

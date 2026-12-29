@@ -27,6 +27,14 @@ class SourceCompatibilityTest {
         assertEquals("Episode 1", episodes.single().name)
     }
 
+    @Test fun builtInHostRoutesLocalSource() = runBlocking {
+        val source = BuiltInSourceHost.local(LocalCatalog.parse(sample))
+        assertEquals(BuiltInSourceHost.LOCAL_ID, source.id)
+        val title = source.getSearchAnime(1, "own", AnimeFilterList()).animes.single()
+        assertEquals("Own video", title.title)
+        assertEquals("Episode 1", source.getEpisodeList(title).single().name)
+    }
+
     @Test fun noRelatedOrPlaybackByDefault() = runBlocking {
         val source = fixture()
         assertFalse(source.supportsRelatedAnime)

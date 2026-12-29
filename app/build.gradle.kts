@@ -12,8 +12,8 @@ android {
         applicationId = "com.dhiyugata.nimivue.next.dev"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.1.0-alpha05"
+        versionCode = 6
+        versionName = "0.1.0-alpha06"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -25,6 +25,7 @@ android {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     implementation(project(":source-compat"))
+    implementation("com.android.tools.build:apksig:8.9.2")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
@@ -39,4 +40,12 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.6.1")
     implementation("androidx.media3:media3-ui:1.6.1")
     testImplementation("junit:junit:4.13.2")
+}
+
+// Test the same verifier implementation against the genuine signed debug artifact.
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") {
+        dependsOn("assembleDebug")
+        systemProperty("nimivue.test.apk", layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile.absolutePath)
+    }
 }

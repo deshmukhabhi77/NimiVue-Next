@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dhiyugata.nimivue.next.extensions.Assessment
+import com.dhiyugata.nimivue.next.extensions.RepositoryArtifactReview
+import com.dhiyugata.nimivue.next.extensions.RepositoryMatch
+import com.dhiyugata.nimivue.next.source.SignatureVerification
 import com.dhiyugata.nimivue.next.playback.LocalPlayerActivity
 import com.dhiyugata.nimivue.next.ui.Inspection
 import com.dhiyugata.nimivue.next.ui.CatalogState
@@ -53,6 +56,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
     val entries by model.library.collectAsStateWithLifecycle()
     val error by model.libraryError.collectAsStateWithLifecycle()
     val inspection by model.inspection.collectAsStateWithLifecycle()
+    val repositoryReview by model.repoReview.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(model::inspect)
     }
@@ -139,7 +143,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                         item {
                             HorizontalDivider()
                             Text("Extension review", style = MaterialTheme.typography.titleLarge)
-                            Text("Select a local extension APK to inspect its metadata. This build never installs or executes it.")
+                            Text("Select a local extension APK to verify its signature and compare its identity with the current repository preview. This build never installs or executes it.")
                             Button(
                                 onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
                                 enabled = inspection !is Inspection.Loading,
@@ -169,7 +173,23 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                             Text("Android-reported signer SHA-256:")
                                             if (r.reportedSignerSha256.isEmpty()) Text("Unavailable")
                                             else r.reportedSignerSha256.forEach { Text(it) }
-                                            Text("Not verified or trusted. Execution disabled.")
+                                            Text(if (r.signature.verification == SignatureVerification.VERIFIED)
+                                                "APK signature verified" else "APK signature verification failed")
+                                            if (r.signature.signerSha256.isNotEmpty()) {
+                                                Text("Cryptographically verified signer SHA-256:")
+                                                r.signature.signerSha256.sorted().forEach { Text(it) }
+                                            }
+                                            val match = RepositoryArtifactReview.evaluate(r,
+                                                (repositoryReview as? RepositoryReview.Ready)?.preview)
+                                            Text(when (match) {
+                                                RepositoryMatch.INELIGIBLE -> "Not eligible for repository identity matching."
+                                                RepositoryMatch.NO_PREVIEW -> "Review a repository to compare this APK."
+                                                RepositoryMatch.NOT_LISTED -> "Package not listed in the current repository."
+                                                RepositoryMatch.MISSING_DIGEST -> "Repository does not publish an artifact SHA-256."
+                                                RepositoryMatch.MISMATCH -> "Package version, digest or signer differs."
+                                                RepositoryMatch.EXACT_MATCH -> "Exact package, version, digest and signer match the current index."
+                                            })
+                                            Text("Identity evidence only. No trust, installation or execution granted.")
                                         }
                                     }
                                 }
@@ -238,7 +258,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha05")
+                    Text("Development build 0.1.0-alpha06")
                     Text("Local library · HTTPS repository metadata · No package installation")
                     Spacer(Modifier.height(12.dp))
                     Text("Local playback and JSON catalog browsing. Network streaming, account sync and verified extension loading are not yet available.")
@@ -287,7 +307,7 @@ private fun RepositoryPanel(model: NextViewModel) {
             is RepositoryReview.Ready -> {
                 val preview = review.preview
                 Text(preview.name, style = MaterialTheme.typography.titleMedium)
-                Text("Claimed fingerprint matches. APK signatures have not been verified.")
+                Text("Claimed fingerprint matches the supplied pin. Review a local APK below to verify its signature.")
                 Text("${preview.entries.size} metadata entries · no installation or execution")
                 Button(onClick = { model.saveRepository(preview) },
                     enabled = saved.none { it.url == preview.url && it.fingerprint == preview.claimedFingerprint } &&

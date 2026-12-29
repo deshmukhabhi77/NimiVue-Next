@@ -1,13 +1,13 @@
-# NimiVue Next — Phase 5 development
+# NimiVue Next — Phase 6 development
 
 An independent Android/Kotlin development project for Dhiyugata Systems. Existing NimiVue, NimiFlow and NimiFusion are not modified.
 
 ## Present functionality (source implementation, not yet device-verified)
 - Original Compose navigation: Library, Extensions, Player, Browse, Settings.
 - Room-backed manual watchlist, search, watched status and confirmed removal.
-- Offline review of user-selected local extension APK metadata and SHA-256. No installation, third-party class execution, or trust grant.
+- Offline cryptographic verification (APK v2/v3), metadata and SHA-256 review of user-selected local APKs. Exact comparison with current repository metadata requires package, version, artifact digest and signer to match. No installation, third-party class execution, or trust grant.
 - Local-only Media3 playback with foreground lifecycle release. Explicit HTTPS repository metadata review with bounded JSON/protobuf responses and user-supplied signer fingerprint comparison. The only normal Android permission requested is Internet; no updater or production signing.
-- Independent initial family of Aniyomi-shaped data models and an offline JSON catalog browser. Additional Android source-compat module with reference-shaped source, RxJava, filter, hoster and video declarations; first-party local adapter. Full external source ABI and third-party execution remain unavailable.
+- Independent initial family of Aniyomi-shaped data models and an offline JSON catalog browser. Additional Android source-compat module with reference-shaped source, RxJava, filter, hoster and video declarations; first-party local adapter through a compiled source host. Full external source ABI and third-party execution remain unavailable.
 - Kotlin unit tests for the reference metadata contract, playback checkpoint, local catalog and exact-artifact review policy; CI configuration for compile, lint and tests.
 
 ## Run verification
@@ -18,4 +18,4 @@ gradle --no-daemon :source-api:test :source-compat:testDebugUnitTest :app:lintDe
 The project does not include a generated Gradle wrapper. The provided CI workflow is intended to run in this private repository with Actions enabled. No APK has been distributed. The dev package is for isolated development, not a response to Play Protect flags; production signing and release identity are undecided.
 
 ## Compatibility
-See docs/REFERENCE_AUDIT.md and docs/PHASE_CHECKPOINT.md and docs/PHASE2_CHECKPOINT.md and docs/PHASE3_CHECKPOINT.md and docs/PHASE4_CHECKPOINT.md and docs/PHASE5_CHECKPOINT.md. Metadata matching is not proof of compatibility, authenticity, or safe execution. Actual extension loading is intentionally absent pending ABI/dependency and security testing.
+See docs/REFERENCE_AUDIT.md and docs/PHASE_CHECKPOINT.md and docs/PHASE2_CHECKPOINT.md and docs/PHASE3_CHECKPOINT.md and docs/PHASE4_CHECKPOINT.md and docs/PHASE5_CHECKPOINT.md and docs/PHASE6_CHECKPOINT.md. Metadata matching is not proof of compatibility, authenticity, or safe execution. Actual extension loading is intentionally absent pending ABI/dependency and security testing.
