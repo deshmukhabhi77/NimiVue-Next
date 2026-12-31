@@ -147,7 +147,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                         item {
                             HorizontalDivider()
                             Text("Extension review", style = MaterialTheme.typography.titleLarge)
-                            Text("Select a local extension APK to verify its signature and compare its identity with the current repository preview. This build never installs or executes it.")
+                            Text("Choose an APK to verify its signer, digest and version against the reviewed repository. Exact matches can be handed to Android’s installer; NimiVue does not execute extension code.")
                             Button(
                                 onClick = { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
                                 enabled = inspection !is Inspection.Loading,
@@ -193,7 +193,27 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                                 RepositoryMatch.MISMATCH -> "Package version, digest or signer differs."
                                                 RepositoryMatch.EXACT_MATCH -> "Exact package, version, digest and signer match the current index."
                                             })
-                                            Text("Identity evidence only. No trust, installation or execution granted.")
+                                            Text("Identity evidence only. This APK runs as its own Android app; NimiVue does not load extension code.")
+                                            if (match == RepositoryMatch.EXACT_MATCH) {
+                                                val canInstall = android.os.Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+                                                Button(onClick = {
+                                                    if (!canInstall) {
+                                                        context.startActivity(android.content.Intent(
+                                                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                                            android.net.Uri.parse("package:" + context.packageName),
+                                                        ))
+                                                    } else {
+                                                        val install = android.content.Intent(android.content.Intent.ACTION_INSTALL_PACKAGE).apply {
+                                                            setDataAndType(state.uri, "application/vnd.android.package-archive")
+                                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                        runCatching { context.startActivity(install) }
+                                                    }
+                                                }, modifier = Modifier.fillMaxWidth()) {
+                                                    Text(if (canInstall) "Continue to Android installer" else "Allow installs in Android settings")
+                                                }
+                                                Text("Android will ask you to confirm installation. This does not enable the APK inside NimiVue.")
+                                            }
                                         }
                                     }
                                 }
@@ -276,8 +296,8 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                 else -> {
                     Text("Settings", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(12.dp))
-                    Text("Development build 0.1.0-alpha10")
-                    Text("Local library · HTTPS repository metadata · No package installation")
+                    Text("Development build 0.1.0-alpha11")
+                    Text("Local library · verified extension APK install handoff")
                     Spacer(Modifier.height(12.dp))
                     Text("Local playback, authorized direct HTTPS MP4 playback and catalog browsing. External extension execution, HLS/DASH and account sync are not enabled.")
                 }
