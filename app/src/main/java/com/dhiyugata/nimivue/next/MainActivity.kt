@@ -204,7 +204,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                                         ))
                                                     } else {
                                                         val install = android.content.Intent(android.content.Intent.ACTION_INSTALL_PACKAGE).apply {
-                                                            setDataAndType(state.uri, "application/vnd.android.package-archive")
+                                                            setDataAndType(androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".fileprovider", r.verifiedFile), "application/vnd.android.package-archive")
                                                             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                         }
                                                         runCatching { context.startActivity(install) }
