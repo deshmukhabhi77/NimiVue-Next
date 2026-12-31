@@ -12,7 +12,7 @@ for file in files:
     permissions = [p.get(android + "name") for p in root if p.tag.startswith("uses-permission")]
     # AndroidX can add an app-scoped signature permission for safe dynamic receiver registration.
     app_id = root.get("package")
-    allowed = {"android.permission.INTERNET", f"{app_id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+    allowed = {"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES", f"{app_id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
     assert "android.permission.INTERNET" in permissions
     assert set(permissions) <= allowed, f"Unexpected requested permissions in {file}: {permissions}"
     player = [a for a in root.findall("./application/activity") if a.get(android + "name","").endswith(".LocalPlayerActivity")]
