@@ -18,6 +18,7 @@ data class ArchiveReport(
     val assessment: Assessment,
     val sha256: String,
     val signature: ApkSignatureEvidence,
+    val verifiedFile: File,
 )
 
 /** Reads and verifies a snapshot of the chosen local APK. Does not install, load, or trust it. */
@@ -25,7 +26,10 @@ class ArchiveInspector(private val context: Context) {
     @Suppress("DEPRECATION")
     suspend fun inspect(uri: Uri): ArchiveReport = withContext(Dispatchers.IO) {
         require(uri.scheme == "content") { "Select an APK through the system document picker." }
-        val file = File.createTempFile("extension-review-", ".apk", context.cacheDir)
+        val staging = File(context.cacheDir, "extension-review").apply { mkdirs() }
+        staging.listFiles()?.filter { it.name.startsWith("extension-review-") }?.forEach { it.delete() }
+        val file = File.createTempFile("extension-review-", ".apk", staging)
+        var keepSnapshot = false
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             val input = requireNotNull(context.contentResolver.openInputStream(uri)) {
@@ -78,10 +82,10 @@ class ArchiveInspector(private val context: Context) {
                 info.packageName, info.versionName ?: "Unknown", code, signerDigests, api,
                 ExtensionContract.assess(feature, metadata?.getString(ExtensionContract.SOURCE_CLASS), api),
                 digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) },
-                verification,
-            )
+                verification, file,
+            ).also { keepSnapshot = true }
         } finally {
-            file.delete()
+            if (!keepSnapshot) file.delete()
         }
     }
 }

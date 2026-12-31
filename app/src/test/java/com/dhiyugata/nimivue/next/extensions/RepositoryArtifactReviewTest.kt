@@ -3,6 +3,7 @@ package com.dhiyugata.nimivue.next.extensions
 import com.dhiyugata.nimivue.next.network.RepositoryEntry
 import com.dhiyugata.nimivue.next.network.RepositoryPreview
 import com.dhiyugata.nimivue.next.source.SignatureVerification
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,7 +16,7 @@ class RepositoryArtifactReviewTest {
         listOf(entry))
     private val report = ArchiveReport(entry.packageName, entry.versionName, entry.versionCode,
         listOf(signer), 17, Assessment.METADATA_MATCH, digest,
-        ApkSignatureEvidence(SignatureVerification.VERIFIED, setOf(signer)))
+        ApkSignatureEvidence(SignatureVerification.VERIFIED, setOf(signer)), File("controlled-fixture.apk"))
 
     @Test fun exactMatchRequiresAllFields() {
         assertEquals(RepositoryMatch.EXACT_MATCH, RepositoryArtifactReview.evaluate(report, preview))
