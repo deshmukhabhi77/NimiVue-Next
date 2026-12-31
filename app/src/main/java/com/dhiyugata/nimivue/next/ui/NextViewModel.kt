@@ -227,7 +227,7 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
         if (_inspection.value is Inspection.Loading) return
         _inspection.value = Inspection.Loading
         viewModelScope.launch {
-            try { _inspection.value = Inspection.Done(inspector.inspect(uri)) }
+            try { _inspection.value = Inspection.Done(inspector.inspect(uri), uri) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { _inspection.value = Inspection.Error("Unable to inspect this APK.") }
         }
@@ -236,7 +236,7 @@ class NextViewModel(app: Application) : AndroidViewModel(app) {
 sealed interface Inspection {
     data object Idle : Inspection
     data object Loading : Inspection
-    data class Done(val result: ArchiveReport) : Inspection
+    data class Done(val result: ArchiveReport, val uri: Uri) : Inspection
     data class Error(val message: String) : Inspection
 }
 
