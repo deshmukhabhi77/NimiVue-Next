@@ -35,12 +35,12 @@ jobs:
       - run: python3 scripts/check_apk_verifier.py
       - run: python3 scripts/check_extension_abi.py
       - name: Prepare private debug device-test artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p app/build/device-test
-          apk=app/build/device-test/NimiVue-Next-0.1.0-alpha10-debug.apk
+          apk=app/build/device-test/NimiVue-Next-0.1.0-alpha11-debug.apk
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
           python3 scripts/verify_apk_identity.py "$apk" --build-tools "$ANDROID_HOME/build-tools/35.0.0" > app/build/device-test/apk-identity.json
           python3 - <<'PY'
@@ -48,15 +48,15 @@ jobs:
           from pathlib import Path
           data = json.loads(Path("app/build/device-test/apk-identity.json").read_text())
           assert data["package"] == "com.dhiyugata.nimivue.next.dev"
-          assert data["versionCode"] == 10 and data["signatureVerification"] == "VERIFIED"
+          assert data["versionCode"] == 11 and data["signatureVerification"] == "VERIFIED"
           PY
-          (cd app/build/device-test && sha256sum NimiVue-Next-0.1.0-alpha10-debug.apk > SHA256SUMS.txt)
+          (cd app/build/device-test && sha256sum NimiVue-Next-0.1.0-alpha11-debug.apk > SHA256SUMS.txt)
           cp docs/DEVICE_TEST_PLAN.md app/build/device-test/
       - name: Upload private device-test artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v4
         with:
-          name: NimiVue-Next-alpha10-device-test
+          name: NimiVue-Next-alpha11-device-test
           path: app/build/device-test/
           if-no-files-found: error
           retention-days: 7
