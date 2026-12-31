@@ -195,9 +195,10 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                             })
                                             Text("Identity evidence only. This APK runs as its own Android app; NimiVue does not load extension code.")
                                             if (match == RepositoryMatch.EXACT_MATCH) {
-                                                val canInstall = android.os.Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
                                                 Button(onClick = {
-                                                    if (!canInstall) {
+                                                    val canInstallNow = android.os.Build.VERSION.SDK_INT < 26 ||
+                                                        context.packageManager.canRequestPackageInstalls()
+                                                    if (!canInstallNow) {
                                                         context.startActivity(android.content.Intent(
                                                             android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                                             android.net.Uri.parse("package:" + context.packageName),
@@ -209,9 +210,7 @@ private fun NextApp(model: NextViewModel = viewModel()) {
                                                         }
                                                         runCatching { context.startActivity(install) }
                                                     }
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Text(if (canInstall) "Continue to Android installer" else "Allow installs in Android settings")
-                                                }
+                                                }, modifier = Modifier.fillMaxWidth()) { Text("Install with Android") }
                                                 Text("Android will ask you to confirm installation. This does not enable the APK inside NimiVue.")
                                             }
                                         }
